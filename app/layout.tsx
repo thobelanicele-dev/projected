@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "FxInsites: trade planner, risk calculator, backtester and journal",
   description:
-    "Trade planning, backtesting, and journaling grounded in real market data. Every plan checked against five risk-management rules; every backtest run against real price history.",
+    "An early version, still being built: a tool that helps forex traders plan a trade, check the risk, test ideas on past prices, and keep a journal.",
 };
 
 export default function RootLayout({

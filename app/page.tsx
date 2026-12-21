@@ -1,7 +1,5 @@
 import Link from "next/link";
-import { getSession } from "@/app/lib/auth/session";
 import { ThemeToggle } from "@/app/components/ThemeToggle";
-import { NavAuthLink } from "@/app/components/NavAuthLink";
 import { Reveal } from "@/app/components/Reveal";
 import { HowItWorksSteps } from "@/app/components/HowItWorksSteps";
 import { PairsTicker } from "@/app/components/PairsTicker";
@@ -9,14 +7,15 @@ import { FaqAccordion } from "@/app/components/FaqAccordion";
 import { NumberTicker } from "@/app/components/beui/number-ticker";
 import { Magnetic } from "@/app/components/beui/magnetic";
 import { TextReveal } from "@/app/components/beui/text-reveal";
-import { PricingSection } from "@/app/components/PricingSection";
 import { ProductShowcase } from "@/app/components/ProductShowcase";
-import { isBillingEnabled } from "@/app/lib/paystack";
+
+const DEMO_EMAIL = "hello@fxinsites.com";
+const DEMO_LINK = `mailto:${DEMO_EMAIL}?subject=${encodeURIComponent("FxInsites demo request")}`;
 
 const CAPABILITIES = [
   { value: 5, suffix: "", label: "safety checks run on every trade plan" },
   { value: 5, suffix: "", label: "simple calculators for safer position sizing" },
-  { value: 5, suffix: "", label: "ready-made strategies you can test instantly" },
+  { value: 5, suffix: "", label: "ready-made strategies to test" },
   { value: 2, suffix: "\u00A0yrs", label: "of real price history to practice with" },
   { value: 2, suffix: "", label: "ways trades land in your journal: planned or imported" },
 ];
@@ -41,16 +40,16 @@ const STEPS = [
 
 const FAQS = [
   {
-    q: "Do all plans include all four tools?",
-    a: "Yes. The planner, risk calculator, backtester, and journal are on every plan. Paid plans raise the monthly limits.",
+    q: "Can I use FxInsites yet?",
+    a: "Not yet. It's an early version that we're still building and testing. If you'd like to see it, email us and we'll show you a demo.",
   },
   {
     q: "Is this suitable if I have no trading experience?",
-    a: "Yes. Every field explains itself in plain language; no prior terminology assumed.",
+    a: "That's who we're building it for. The aim is for every field to explain itself in plain language, with no prior terminology assumed.",
   },
   {
-    q: "Can I import my existing trade history?",
-    a: "Yes. Export a CSV from your broker or platform, whichever one you use, and if it has standard columns like symbol, entry/exit price, and date, we'll parse it straight into your journal.",
+    q: "Will I be able to import my existing trade history?",
+    a: "Yes, the early version already does this. Export a CSV from your broker or platform, whichever one you use, and if it has standard columns like symbol, entry/exit price, and date, we'll parse it straight into your journal.",
   },
   {
     q: "Does the system generate trade signals?",
@@ -71,18 +70,7 @@ function Eyebrow({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default async function LandingPage() {
-  // A DB hiccup here must not take down the entire marketing page for every
-  // visitor; fall back to the logged-out view rather than erroring.
-  let isLoggedIn = false;
-  try {
-    isLoggedIn = (await getSession()) !== null;
-  } catch (error) {
-    console.error("Landing page session check failed", error);
-  }
-
-  const billingEnabled = isBillingEnabled();
-
+export default function LandingPage() {
   return (
     <div className="min-h-screen bg-black text-zinc-50 [font-family:'Helvetica_Neue',Helvetica,Arial,sans-serif]">
       {/* Nav */}
@@ -95,17 +83,10 @@ export default async function LandingPage() {
           <nav className="hidden items-center gap-8 text-sm text-zinc-500 md:flex">
             <a href="#how" className="hover:text-zinc-200">How it works</a>
             <a href="#features" className="hover:text-zinc-200">Tools</a>
-            <a href="#pricing" className="hover:text-zinc-200">Pricing</a>
+            <a href="#demo" className="hover:text-zinc-200">Demo</a>
           </nav>
           <div className="flex items-center gap-4 sm:gap-5">
             <ThemeToggle />
-            <NavAuthLink isLoggedIn={isLoggedIn} />
-            <Link
-              href={isLoggedIn ? "/planner" : "/signup"}
-              className="border border-zinc-700 px-4 py-1.5 text-sm text-zinc-100 transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-[0_0_20px_-6px_rgba(52,211,153,0.5)]"
-            >
-              {isLoggedIn ? "Open the planner" : "Get started"}
-            </Link>
           </div>
         </div>
       </header>
@@ -121,6 +102,15 @@ export default async function LandingPage() {
         </div>
 
         <div className="mx-auto w-full max-w-4xl">
+          <Reveal>
+            <a
+              href="#demo"
+              className="mb-8 inline-flex items-center gap-2 border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Early version, still being built
+            </a>
+          </Reveal>
           <TextReveal
             as="h1"
             text={["Trade with a plan,", "not a guess."]}
@@ -129,25 +119,25 @@ export default async function LandingPage() {
           />
           <Reveal delay={600}>
             <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-zinc-400">
-              Describe your trade in plain English. We&apos;ll structure it, check it for
-              mistakes, and track how it actually plays out.
+              We&apos;re building a tool that turns a trade idea in plain English into a clear
+              plan, checks it for mistakes, and tracks how it actually plays out.
             </p>
           </Reveal>
           <Reveal delay={800}>
             <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
               <Magnetic>
-                <Link
-                  href={isLoggedIn ? "/planner" : "/signup"}
+                <a
+                  href={DEMO_LINK}
                   className="group block border border-zinc-100 bg-zinc-100 px-6 py-3 text-sm font-medium text-black transition-all duration-300 hover:bg-zinc-300 hover:shadow-[0_0_30px_-6px_rgba(52,211,153,0.6)]"
                 >
-                  {isLoggedIn ? "Open the planner" : "Get started"}
-                </Link>
+                  Request a demo
+                </a>
               </Magnetic>
               <a
-                href="#pricing"
+                href="#how"
                 className="border border-zinc-700 px-6 py-3 text-sm text-zinc-300 transition-all duration-300 hover:-translate-y-0.5 hover:border-zinc-500"
               >
-                See pricing
+                See how it works
               </a>
             </div>
           </Reveal>
@@ -175,7 +165,7 @@ export default async function LandingPage() {
         <Reveal>
           <Eyebrow>How it works</Eyebrow>
           <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
-            Three simple steps, every time
+            The idea, in three steps
           </h2>
         </Reveal>
         <HowItWorksSteps steps={STEPS} />
@@ -184,34 +174,40 @@ export default async function LandingPage() {
       {/* The four tools, all on screen at once */}
       <section id="features" className="mx-auto w-full max-w-6xl border-t border-zinc-900 px-6 py-24">
         <Reveal>
-          <Eyebrow>Tools</Eyebrow>
+          <Eyebrow>What we&apos;re building</Eyebrow>
           <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
             Four tools that work together
           </h2>
+          <p className="mt-2 max-w-lg text-sm text-zinc-500">
+            A preview of the early version. Expect things to change as we build.
+          </p>
         </Reveal>
         <Reveal delay={100}>
           <ProductShowcase />
         </Reveal>
       </section>
 
-      {/* Pricing */}
-      <section id="pricing" className="border-t border-zinc-900 py-24">
-        <div className="mx-auto w-full max-w-6xl px-6">
-          <Reveal>
-            <Eyebrow>Pricing</Eyebrow>
-            <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
-              All four tools on every tier
-            </h2>
-            <p className="mt-2 max-w-lg text-sm text-zinc-500">
-              Start free and upgrade when you need more. Paid plans renew monthly.
-            </p>
-          </Reveal>
-
-          <PricingSection
-            isLoggedIn={isLoggedIn}
-            billingEnabled={billingEnabled}
-          />
+      {/* Early version announcement and demo request */}
+      <section id="demo" className="relative overflow-hidden border-t border-zinc-900">
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <div className="blob absolute left-1/2 top-1/2 h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-[110px]" />
         </div>
+        <Reveal className="mx-auto flex w-full max-w-6xl flex-col items-center px-6 py-24 text-center">
+          <Eyebrow>Where we are</Eyebrow>
+          <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
+            We&apos;re still building this
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-zinc-400">
+            FxInsites is an early working version, not a finished product.
+          </p>
+          <a
+            href={DEMO_LINK}
+            className="mt-8 border border-zinc-100 bg-zinc-100 px-7 py-3 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-0.5 hover:bg-zinc-300 hover:shadow-[0_0_30px_-6px_rgba(52,211,153,0.6)]"
+          >
+            Request a demo
+          </a>
+          <p className="mt-4 text-sm text-zinc-500">{DEMO_EMAIL}</p>
+        </Reveal>
       </section>
 
       {/* FAQ */}
@@ -219,34 +215,11 @@ export default async function LandingPage() {
         <Reveal>
           <Eyebrow>FAQ</Eyebrow>
           <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
-            Questions traders ask
+            Common questions
           </h2>
         </Reveal>
         <Reveal delay={100} className="mt-8">
           <FaqAccordion items={FAQS} />
-        </Reveal>
-      </section>
-
-      {/* Final CTA */}
-      <section className="relative overflow-hidden border-t border-zinc-900">
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-          <div className="blob absolute left-1/2 top-1/2 h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500/10 blur-[110px]" />
-        </div>
-        <Reveal className="mx-auto w-full max-w-6xl px-6 py-20 text-center">
-          <h2 className="text-2xl font-medium tracking-tight text-zinc-50">
-            Start with a single trade plan.
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500">
-            Free to start. No card required.
-          </p>
-          <div className="mt-8">
-            <Link
-              href={isLoggedIn ? "/planner" : "/signup"}
-              className="group inline-block border border-zinc-100 bg-zinc-100 px-7 py-3 text-sm font-medium text-black transition-all duration-300 hover:-translate-y-0.5 hover:bg-zinc-300 hover:shadow-[0_0_30px_-6px_rgba(52,211,153,0.6)]"
-            >
-              {isLoggedIn ? "Open the planner" : "Get started"}
-            </Link>
-          </div>
         </Reveal>
       </section>
 
