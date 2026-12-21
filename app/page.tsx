@@ -102,15 +102,6 @@ export default function LandingPage() {
         </div>
 
         <div className="mx-auto w-full max-w-4xl">
-          <Reveal>
-            <a
-              href="#demo"
-              className="mb-8 inline-flex items-center gap-2 border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-200"
-            >
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Early version, still being built
-            </a>
-          </Reveal>
           <TextReveal
             as="h1"
             text={["Trade with a plan,", "not a guess."]}
@@ -171,12 +162,12 @@ export default function LandingPage() {
         <HowItWorksSteps steps={STEPS} />
       </section>
 
-      {/* The four tools, all on screen at once */}
+      {/* The five tools, all on screen at once */}
       <section id="features" className="mx-auto w-full max-w-6xl border-t border-zinc-900 px-6 py-24">
         <Reveal>
           <Eyebrow>What we&apos;re building</Eyebrow>
           <h2 className="mt-2 text-2xl font-medium tracking-tight text-zinc-50">
-            Four tools that work together
+            Five tools that work together
           </h2>
           <p className="mt-2 max-w-lg text-sm text-zinc-500">
             A preview of the early version. Expect things to change as we build.

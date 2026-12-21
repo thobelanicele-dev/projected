@@ -1,6 +1,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
+import { DEFAULT_RULES } from "@/app/lib/guard/rules";
+import { GUARD_TABLES_SQL } from "@/app/lib/guard/schema";
+import { getOrCreateAccount, processTrade, saveRules } from "@/app/lib/guard/service";
 import { USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
 import { PLAN_LIMITS, usageDay } from "@/app/lib/planLimits";
 
@@ -67,6 +70,7 @@ beforeAll(async () => {
   state.db = new PGlite();
   await state.db.exec(`CREATE TABLE users (id UUID PRIMARY KEY);`);
   await state.db.exec(USAGE_TABLE_SQL);
+  await state.db.exec(GUARD_TABLES_SQL);
   await state.db.query("INSERT INTO users (id) VALUES ($1)", [USER]);
 });
 
@@ -91,6 +95,35 @@ describe("POST /api/plan", () => {
     expect(body.code).toBe("limit_reached");
     expect(body.error).toContain("Free plan");
     expect(state.aiCalls).toBe(5);
+  });
+
+  it("refuses a plan during a Behaviour Guard break, without using one up", async () => {
+    asUser(null, null);
+    const run = async <T>(text: string, params: unknown[] = []) =>
+      (await state.db!.query<T>(text, params)).rows;
+    const now = Date.now();
+    await saveRules(run, USER, { ...DEFAULT_RULES, lowResponse: "timeout" }, now);
+    const account = await getOrCreateAccount(run, USER, "simulator", 10_000, now);
+    const tooBig = {
+      id: "big",
+      symbol: "EUR/USD",
+      side: "buy" as const,
+      lots: DEFAULT_RULES.usualLots * 4,
+      openedAt: now,
+      closedAt: null,
+      profit: null,
+      riskAmount: null,
+    };
+    await processTrade(run, { userId: USER, accountId: account.id, trade: tooBig, moment: "open", now });
+
+    const res = await planPost(plan());
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("cooling_off");
+    expect(state.aiCalls).toBe(0);
+    expect(await usedCount("aiPlans")).toBe(0);
+
+    await state.db!.exec("DELETE FROM guard_cooldowns");
+    expect((await planPost(plan())).status).toBe(200);
   });
 
   it("gives a plan back when the AI call fails, so a failure doesn't cost the person one", async () => {

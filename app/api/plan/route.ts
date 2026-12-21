@@ -2,6 +2,9 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { generateObject } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { query } from "@/app/lib/db";
+import { PLAN_BLOCKED_MESSAGE } from "@/app/lib/guard/messages";
+import { getActiveCooldown } from "@/app/lib/guard/service";
 import { getSession } from "@/app/lib/auth/session";
 import { consumeAiPlan, refundAiPlan } from "@/app/lib/planUsage";
 import { dailyLimitReachedMessage, effectiveTier, limitReachedMessage, PLAN_LIMITS } from "@/app/lib/planLimits";
@@ -199,6 +202,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Too many trade plan requests. Please wait a bit before trying again." },
       { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+    );
+  }
+
+  // On a break set by the Behaviour Guard: no new plans, and none used up.
+  try {
+    if (await getActiveCooldown(query, session.id, Date.now())) {
+      return NextResponse.json({ error: PLAN_BLOCKED_MESSAGE, code: "cooling_off" }, { status: 403 });
+    }
+  } catch (error) {
+    console.error("Guard check failed", error);
+    return NextResponse.json(
+      { error: "Something went wrong on our end. Please try again in a moment." },
+      { status: 503 }
     );
   }
 

@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPageLayout title="Privacy Policy" updated="October 5, 2026">
+    <LegalPageLayout title="Privacy Policy" updated="December 22, 2026">
       <LegalSection title="Overview">
         <p>
           FxInsites (&quot;we&quot;, &quot;us&quot;) is a trade planning, backtesting, and journaling
@@ -38,6 +38,16 @@ export default function PrivacyPage() {
           <strong className="text-zinc-200">Payment information:</strong> if you subscribe to a paid
           plan, your payment is handled entirely by Paystack. FxInsites never receives or stores your
           card number or bank details, only your subscription tier and status.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Behaviour Guard">
+        <p>
+          The Behaviour Guard is optional. If you use it, we store what it needs to watch over you even
+          when FxInsites is closed: the rules you set, the trades it checks (what was traded, the size,
+          the times, and the profit or loss), when it stepped in and why, and any breaks. It&apos;s
+          separate from your trade journal, which still stays on your device. The guard may email you when
+          it steps in. All of it is deleted when you delete your account.
         </p>
       </LegalSection>
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatedItem, AnimatedList } from "@/app/components/AnimatedList";
 import { JournalEntryCard } from "@/app/components/JournalEntryCard";
 import { EquityCurve } from "@/app/components/EquityCurve";
+import { JournalGuardMoments } from "@/app/components/guard/GuardMoments";
 import { StatTile } from "@/app/components/StatTile";
 import {
   loadJournal,
@@ -183,6 +184,8 @@ export default function JournalPage() {
           </div>
         </div>
       )}
+
+      <JournalGuardMoments />
 
       {entries.length > 0 ? (
         <div className="mt-8">

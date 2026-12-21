@@ -2,6 +2,8 @@ import { Pool, type QueryResultRow } from "pg";
 import { hashToken } from "@/app/lib/auth/tokens";
 import { USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
 import { RATE_LIMITS_TABLE_SQL } from "@/app/lib/rateLimitSchema";
+import { GUARD_TABLES_SQL } from "@/app/lib/guard/schema";
+import { isLocalDatabase } from "@/app/lib/localDatabase";
 import { PAYMENT_REFERENCES_TABLE_SQL } from "@/app/lib/billingSchema";
 
 const globalForDb = globalThis as unknown as {
@@ -26,11 +28,14 @@ function createPool(): Pool {
 
   // A database on this same machine (the local test database, see `npm run dev:db`)
   // doesn't speak SSL, and nothing leaves the computer, so skip it there.
-  const isLocal = /@(localhost|127\.0\.0\.1)(:|\/)/.test(process.env.DATABASE_URL);
+  const isLocal = isLocalDatabase(process.env.DATABASE_URL);
 
   return new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: isLocal ? false : strictSsl ? true : { rejectUnauthorized: false },
+    // The local test database shares one session between all its connections, so
+    // two queries at once can get mixed up. One connection makes them take turns.
+    ...(isLocal && { max: 1 }),
   });
 }
 
@@ -124,6 +129,8 @@ async function migrate(): Promise<void> {
     ${RATE_LIMITS_TABLE_SQL}
 
     ${PAYMENT_REFERENCES_TABLE_SQL}
+
+    ${GUARD_TABLES_SQL}
 
     -- Set while an email change still needs approval from the current address
     -- (accounts with no password). Cleared when the old address approves.

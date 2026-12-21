@@ -65,6 +65,15 @@ function DashboardIcon() {
   );
 }
 
+function GuardIcon() {
+  return (
+    <svg {...iconProps}>
+      <path d="M12 3 5 6v5.5c0 4.3 2.9 7.6 7 9.5 4.1-1.9 7-5.2 7-9.5V6l-7-3Z" />
+      <path d="M9 12h6" />
+    </svg>
+  );
+}
+
 function WeeklyIcon() {
   return (
     <svg {...iconProps}>
@@ -112,6 +121,13 @@ export const NAV_ITEMS: NavItem[] = [
     description: "Your week, month or year in trades, and where to improve",
     tourId: "nav-weekly",
     Icon: WeeklyIcon,
+  },
+  {
+    href: "/guard",
+    label: "Behaviour Guard",
+    description: "Helps you stop when losses pile up",
+    tourId: "nav-guard",
+    Icon: GuardIcon,
   },
 ];
 

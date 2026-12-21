@@ -46,6 +46,7 @@ next-env.d.ts
 
 # local test database (npm run dev:db)
 .local-db/
+.local-db-demo/
 
 # launch video renders (large files)
 brag-output*/

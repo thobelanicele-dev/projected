@@ -87,9 +87,20 @@ export const TOUR_STEPS: TourStep[] = [
     body: "Every plan you build gets saved here automatically, checked against what really happened.",
   },
   {
+    target: '[data-tour="nav-guard"]',
+    title: "Behaviour Guard",
+    body: "It helps you stop when losses make you want to trade more.",
+  },
+  {
+    target: '[data-tour="guard-parts"]',
+    title: "It does three things",
+    body: "It watches your losses, spots risky trades, and gives you a break. Answer four quick questions to turn it on.",
+    route: "/guard",
+  },
+  {
     target: '[data-tour="nav-landing"]',
     title: "Back to the homepage",
-    body: "The globe opens the public FxInsites homepage, with pricing and the FAQ. You stay signed in, so you can come straight back.",
+    body: "The globe opens the public FxInsites homepage. You stay signed in, so you can come straight back.",
   },
 ];
 
@@ -209,7 +220,12 @@ export function ProductTour({ steps }: { steps: TourStep[] }) {
   const step = steps[stepIndex];
   const spaceBelow = window.innerHeight - rect.bottom;
   const placeAbove = spaceBelow < TOOLTIP_ROOM && rect.top > TOOLTIP_ROOM;
-  const top = placeAbove ? Math.max(TOOLTIP_MARGIN, rect.top - TOOLTIP_MARGIN) : rect.bottom + TOOLTIP_MARGIN;
+  // A target that fills the screen leaves no room above or below, so the tooltip
+  // sits over its lower edge instead of falling off the bottom.
+  const lowestTop = Math.max(TOOLTIP_MARGIN, window.innerHeight - TOOLTIP_ROOM);
+  const top = placeAbove
+    ? Math.max(TOOLTIP_MARGIN, rect.top - TOOLTIP_MARGIN)
+    : Math.min(rect.bottom + TOOLTIP_MARGIN, lowestTop);
   const left = Math.min(
     Math.max(TOOLTIP_MARGIN, rect.left),
     window.innerWidth - TOOLTIP_WIDTH - TOOLTIP_MARGIN

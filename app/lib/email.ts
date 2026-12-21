@@ -125,3 +125,26 @@ export async function sendEmailChangeApproval(to: string, newEmail: string, toke
     link
   );
 }
+
+/** The Behaviour Guard's alert. `until` is when the break ends, already written out, or null for a plain warning. */
+export async function sendGuardAlertEmail(
+  to: string,
+  title: string,
+  reason: string,
+  until: string | null
+): Promise<void> {
+  const link = `${APP_URL}/guard`;
+  const pause = until
+    ? `<p>New trade plans in FxInsites are paused until <strong>${escapeHtml(until)}</strong>. You chose this break yourself, while you were calm.</p>
+     <p>We can't stop trades at your broker, so please step away from it too.</p>`
+    : `<p>Nothing is paused. Take a breath before your next trade.</p>`;
+  await sendEmail(
+    to,
+    `Behaviour Guard: ${title}`,
+    `<p><strong>${escapeHtml(title)}</strong></p>
+     <p>${escapeHtml(reason)}</p>
+     ${pause}
+     <p><a href="${link}">See what the guard noticed</a></p>`,
+    link
+  );
+}

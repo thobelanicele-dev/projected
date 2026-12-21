@@ -20,6 +20,25 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Demo mode and the Behaviour Guard
+
+```bash
+npm run demo
+```
+
+This opens the whole app at [http://localhost:3100](http://localhost:3100) with its own test database (`.local-db-demo`). Every real key is replaced with a blank, so it can't reach the live database, send email or take payments. AI trade plans don't work in this mode. Sign up with any made-up email address: the verification link is printed in the terminal.
+
+The live site stays closed. `proxy.ts` only opens the app while developing on a computer.
+
+How the guard fits together:
+
+1. A trade arrives. For now it comes from the simulator at `/guard/simulator`, which only exists in development with a local database.
+2. `app/lib/guard/service.ts` saves it and asks `app/lib/guard/engine.ts` what to do. The engine has no database or network, so it's easy to test.
+3. If the guard steps in, the moment and any break are saved, and an email goes out when things get more serious.
+4. Open pages ask `/api/guard/status` every 5 seconds, then show the alert or the break screen. `/api/plan` also refuses new plans during a break.
+
+Stricter rules start at once. Looser ones wait for the next trading day. The guard can't stop trades at a broker, and nothing in the app should say it does.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

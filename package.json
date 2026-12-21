@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev:db": "pglite-server --db=.local-db --port=5544 --max-connections=10",
+    "demo": "node scripts/demo.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

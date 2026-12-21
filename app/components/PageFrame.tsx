@@ -13,9 +13,14 @@ const WIDTHS: Record<string, string> = {
   "/weekly": "max-w-4xl",
   "/journal": "max-w-4xl",
   "/backtest": "max-w-4xl",
+  "/guard": "max-w-5xl",
+  "/guard/simulator": "max-w-4xl",
 };
 
-const EXTRA_TITLES: Record<string, string> = { "/account": "Account settings" };
+const EXTRA_TITLES: Record<string, string> = {
+  "/account": "Account settings",
+  "/guard/simulator": "Guard simulator",
+};
 
 /** Sets the page width for the current route and shows "Home / Page" above every tool. */
 export function PageFrame({ children }: { children: ReactNode }) {

@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { computeBaseline } from "@/app/lib/guard/baseline";
+import { evaluateTrade, summariseDay } from "@/app/lib/guard/engine";
+import { ACTION_TITLES, BROKER_NOTE, describeSignals, GUARD_PARTS } from "@/app/lib/guard/messages";
+import { DEFAULT_RULES } from "@/app/lib/guard/rules";
+import type { GuardAction, GuardDay, GuardTrade } from "@/app/lib/guard/types";
 import type { TradePlan } from "@/app/api/plan/route";
 import { DisciplineCard } from "@/app/components/DisciplineCard";
 import { EquityCurve } from "@/app/components/EquityCurve";
@@ -274,6 +279,100 @@ function JournalScreen() {
   );
 }
 
+// --- Behaviour Guard ---------------------------------------------------------
+
+const GUARD_RULES = DEFAULT_RULES;
+const GUARD_DAY: GuardDay = { start: Date.UTC(2026, 0, 5), end: Date.UTC(2026, 0, 6) };
+const GUARD_BALANCE = 10_000;
+const GUARD_BASELINE = computeBaseline([], GUARD_RULES, GUARD_DAY.start, GUARD_BALANCE);
+const HOUR_MS = 60 * 60 * 1000;
+
+/** What the real guard would say about this trade, after this many $40 losses spread over the day. */
+function askGuard(losses: number, lots: number) {
+  const base = { symbol: "EUR/USD", side: "buy" as const, riskAmount: null };
+  const earlier: GuardTrade[] = Array.from({ length: losses }, (_, i) => {
+    const openedAt = GUARD_DAY.start + (i + 1) * 2 * HOUR_MS;
+    return { ...base, id: `loss-${i}`, lots: GUARD_RULES.usualLots, openedAt, closedAt: openedAt + HOUR_MS, profit: -40 };
+  });
+  const now = GUARD_DAY.start + (losses + 1) * 2 * HOUR_MS;
+  const trade: GuardTrade = { ...base, id: "next", lots, openedAt: now, closedAt: null, profit: null };
+  const trades = [...earlier, trade];
+  const decision = evaluateTrade({
+    trades,
+    trade,
+    moment: "open",
+    baseline: GUARD_BASELINE,
+    rules: GUARD_RULES,
+    day: GUARD_DAY,
+    startBalance: GUARD_BALANCE,
+    activeCooldown: null,
+    earlierWarnings: 0,
+    now,
+  });
+  return { decision, today: summariseDay(trades, GUARD_RULES, GUARD_DAY, GUARD_BALANCE) };
+}
+
+const GUARD_TONES: Partial<Record<GuardAction, string>> = {
+  none: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  warning: "border-orange-500/40 bg-orange-500/10 text-orange-300",
+  timeout: "border-red-500/40 bg-red-500/10 text-red-300",
+};
+
+function GuardPart({ index, children }: { index: number; children: ReactNode }) {
+  return (
+    <li className="rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+      <p className="mb-3 flex items-center gap-2.5 text-sm font-medium text-zinc-100">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/10 text-xs text-emerald-300">
+          {index + 1}
+        </span>
+        {GUARD_PARTS[index].title}
+      </p>
+      {children}
+    </li>
+  );
+}
+
+/** A working slice of the real guard: the sliders feed the same function that watches trades in the app. */
+function GuardScreen() {
+  const [losses, setLosses] = useState(3);
+  const [lots, setLots] = useState(1.5);
+  const { decision, today } = askGuard(losses, lots);
+
+  return (
+    <AppScreen name="Behaviour Guard">
+      <p className="text-sm text-zinc-400">Drag the sliders to see what it does.</p>
+      <ol className="mt-4 space-y-3">
+        <GuardPart index={0}>
+          <Slider label="Losses in a row" value={losses} display={String(losses)} min={0} max={5} step={1} onChange={setLosses} />
+        </GuardPart>
+        <GuardPart index={1}>
+          <Slider
+            label="Next trade"
+            value={lots}
+            display={lots === GUARD_RULES.usualLots ? "Usual size" : `${lots / GUARD_RULES.usualLots}x usual size`}
+            min={0.5}
+            max={3}
+            step={0.5}
+            onChange={setLots}
+          />
+        </GuardPart>
+        <GuardPart index={2}>
+          <div aria-live="polite" className={`rounded-lg border px-3 py-2.5 text-sm ${GUARD_TONES[decision.action]}`}>
+            <p className="font-medium">
+              {ACTION_TITLES[decision.action]}
+              {decision.action === "timeout" && ": 1 hour"}
+            </p>
+            <p className="mt-0.5 opacity-80">
+              {describeSignals(decision.signals.length > 0 ? decision.signals : today.signals) || "Nothing to worry about."}
+            </p>
+          </div>
+        </GuardPart>
+      </ol>
+      <p className="mt-3 text-xs text-zinc-500">{BROKER_NOTE}</p>
+    </AppScreen>
+  );
+}
+
 // --- The section -------------------------------------------------------------
 
 const TOOLS = [
@@ -305,6 +404,13 @@ const TOOLS = [
     body: "Every plan saves automatically and gets checked against what actually happened, not just what you remember.",
     screen: <JournalScreen />,
   },
+  {
+    id: "guard",
+    name: "Behaviour Guard",
+    title: "Helps you stop in time",
+    body: "It watches your losses, spots risky trades, and gives you a break when you need one.",
+    screen: <GuardScreen />,
+  },
 ];
 
 export function ProductShowcase() {
@@ -334,7 +440,7 @@ export function ProductShowcase() {
   return (
     <div className="mt-10 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
       {/* The list that stays put while the screens scroll. Wide screens only. */}
-      <ol className="hidden self-start lg:sticky lg:top-28 lg:block">
+      <ol className="hidden self-start lg:sticky lg:top-20 lg:block">
         {TOOLS.map((tool, i) => {
           const active = tool.id === activeId;
           return (
@@ -343,7 +449,7 @@ export function ProductShowcase() {
                 type="button"
                 onClick={() => goTo(tool.id)}
                 aria-current={active ? "true" : undefined}
-                className={`block w-full border-l-2 py-4 pl-5 text-left transition-all duration-300 ${
+                className={`block w-full border-l-2 py-3 pl-5 text-left transition-all duration-300 ${
                   active ? "border-emerald-400 opacity-100" : "border-zinc-900 opacity-40 hover:opacity-70"
                 }`}
               >
