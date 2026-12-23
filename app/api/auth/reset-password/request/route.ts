@@ -48,7 +48,14 @@ export async function POST(req: NextRequest) {
     const user = rows[0];
 
     // Only opening the email proves it is theirs, so the address just has to be on the list.
-    if (user && mayEnter({ email: normalizedEmail, emailVerified: true })) {
+    const invited = mayEnter({ email: normalizedEmail, emailVerified: true });
+
+    // For the owner's private logs. Never the address, and never in the answer.
+    if (!user || !invited) {
+      console.warn(`[reset] No link sent. Account found: ${user ? "yes" : "no"}. On the private list: ${invited ? "yes" : "no"}.`);
+    }
+
+    if (user && invited) {
       const token = generateToken();
       await query(
         "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",

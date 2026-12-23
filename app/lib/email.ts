@@ -16,19 +16,28 @@ function getClient(): Resend | null {
 async function sendEmail(to: string, subject: string, html: string, fallbackLink: string): Promise<void> {
   const client = getClient();
 
+  if (!client && process.env.NODE_ENV === "production") {
+    // Never log the link on the live site: anyone reading the logs could use it.
+    console.error(`[email] Not sent: "${subject}". RESEND_API_KEY is not set.`);
+    return;
+  }
+
   if (!client) {
     // No RESEND_API_KEY yet; log the link so the flow is testable end-to-end locally.
     console.log(`[email] RESEND_API_KEY not set. Would send "${subject}" to ${to}:\n${fallbackLink}`);
     return;
   }
 
-  await client.emails.send({
+  // Resend reports a refusal in its answer instead of throwing.
+  const { data, error } = await client.emails.send({
     from: FROM,
     to,
     subject,
     html,
     replyTo: REPLY_TO,
   });
+  if (error) console.error(`[email] Not sent: "${subject}". Resend said: ${error.name}: ${error.message}`);
+  else console.log(`[email] Sent: "${subject}" (${data.id})`);
 }
 
 export async function sendVerificationEmail(to: string, token: string): Promise<void> {
