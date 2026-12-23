@@ -28,7 +28,7 @@ npm run demo
 
 This opens the whole app at [http://localhost:3100](http://localhost:3100) with its own test database (`.local-db-demo`). Every real key is replaced with a blank, so it can't reach the live database, send email or take payments. AI trade plans don't work in this mode. Sign up with any made-up email address: the verification link is printed in the terminal.
 
-The live site stays closed. `proxy.ts` only opens the app while developing on a computer.
+The live site is closed to the public. `proxy.ts` opens the app while developing on a computer, and for logged-in people whose verified email is in `PREMIUM_ACCESS_EMAILS`. They use the faint "Log in" link in the homepage footer.
 
 How the guard fits together:
 

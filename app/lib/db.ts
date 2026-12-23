@@ -30,13 +30,16 @@ function createPool(): Pool {
   // doesn't speak SSL, and nothing leaves the computer, so skip it there.
   const isLocal = isLocalDatabase(process.env.DATABASE_URL);
 
-  return new Pool({
+  const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: isLocal ? false : strictSsl ? true : { rejectUnauthorized: false },
     // The local test database shares one session between all its connections, so
     // two queries at once can get mixed up. One connection makes them take turns.
     ...(isLocal && { max: 1 }),
   });
+  // Without this, losing an idle connection counts as a crash. The pool replaces it by itself.
+  pool.on("error", (error) => console.error("Database connection lost", error.message));
+  return pool;
 }
 
 function getPool(): Pool {

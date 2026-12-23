@@ -45,7 +45,7 @@ function LoginForm() {
 
       if (!res.ok) {
         setError(data.error ?? "Something went wrong.");
-        if (res.status === 403) setNeedsVerification(true);
+        if (res.status === 403 && data.code !== "not_invited") setNeedsVerification(true);
         return;
       }
       router.push("/home");
@@ -140,14 +140,17 @@ function LoginForm() {
         {loading ? "Logging in…" : "Log in"}
       </button>
 
-      <div className="flex items-center justify-between text-sm">
-        <Link href="/forgot-password" className="text-sky-400 hover:text-sky-300">
-          Forgot password?
-        </Link>
-        <Link href="/signup" className="text-sky-400 hover:text-sky-300">
-          Create an account
-        </Link>
-      </div>
+      {/* Both pages are closed on the live site (see proxy.ts). */}
+      {process.env.NODE_ENV === "development" && (
+        <div className="flex items-center justify-between text-sm">
+          <Link href="/forgot-password" className="text-sky-400 hover:text-sky-300">
+            Forgot password?
+          </Link>
+          <Link href="/signup" className="text-sky-400 hover:text-sky-300">
+            Create an account
+          </Link>
+        </div>
+      )}
     </form>
   );
 }

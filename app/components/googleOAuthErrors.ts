@@ -4,6 +4,7 @@ const MESSAGES: Record<string, string> = {
     "Your Google account's email isn't verified. Please verify it with Google and try again.",
   "google-session-expired": "That Google sign-in link expired. Please try again.",
   "google-rate-limited": "Too many attempts. Please try again in a few minutes.",
+  "google-not-invited": "FxInsites isn't open yet. For now, only invited people can log in.",
   "google-auth-failed": "Something went wrong signing in with Google. Please try again.",
 };
 

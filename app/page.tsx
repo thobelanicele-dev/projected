@@ -232,6 +232,10 @@ export default function LandingPage() {
               <Link href="/terms" className="hover:text-zinc-300">
                 Terms
               </Link>
+              {/* Deliberately faint: only invited people can get in (see proxy.ts). */}
+              <Link href="/login" className="whitespace-nowrap text-zinc-600 hover:text-zinc-300">
+                Log in
+              </Link>
             </nav>
           </div>
           <p className="max-w-md text-center text-xs text-zinc-600 sm:text-right">

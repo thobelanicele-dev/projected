@@ -49,7 +49,11 @@ export async function createSession(userId: string): Promise<void> {
 /** Reads the session cookie and returns the logged-in user, or null. */
 export async function getSession(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  return getSessionByToken(cookieStore.get(SESSION_COOKIE)?.value);
+}
+
+/** The same, for code that has the cookie's value itself (proxy.ts). */
+export async function getSessionByToken(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
 
   const tokenHash = hashToken(token);

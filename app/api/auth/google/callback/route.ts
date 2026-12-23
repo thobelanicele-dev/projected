@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { query } from "@/app/lib/db";
 import { createSession } from "@/app/lib/auth/session";
+import { mayEnter } from "@/app/lib/privateAccess";
 import { generateUsernameFromEmail } from "@/app/lib/auth/username";
 import { claimUnverifiedAccountForGoogle } from "@/app/lib/auth/accountLink";
 import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
@@ -89,6 +90,11 @@ export async function GET(req: NextRequest) {
   const providerAccountId = claims.sub;
   const normalizedEmail = claims.email.trim().toLowerCase();
   const now = Date.now();
+
+  // Before anything is saved, so a stranger can't create an account this way.
+  if (!mayEnter({ email: normalizedEmail, emailVerified: true })) {
+    return errorRedirect(req, "google-not-invited");
+  }
 
   try {
     const linked = await query<{ user_id: string }>(

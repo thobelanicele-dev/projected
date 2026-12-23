@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/app/lib/db";
 import { verifyPassword } from "@/app/lib/auth/password";
 import { createSession } from "@/app/lib/auth/session";
+import { mayEnter } from "@/app/lib/privateAccess";
 import { getClientIp } from "@/app/lib/rateLimit";
 import { checkSharedRateLimit } from "@/app/lib/sharedRateLimit";
 
@@ -59,6 +60,13 @@ export async function POST(req: NextRequest) {
 
     if (!user || !passwordOk) {
       return NextResponse.json({ error: "Incorrect email or password." }, { status: 401 });
+    }
+
+    if (!mayEnter({ email: normalizedEmail, emailVerified: user.email_verified })) {
+      return NextResponse.json(
+        { error: "FxInsites isn't open yet. For now, only invited people can log in.", code: "not_invited" },
+        { status: 403 }
+      );
     }
 
     if (!user.email_verified) {
