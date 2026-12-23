@@ -30,8 +30,13 @@ const OPEN_PATHS = new Set([
   // access (requests must carry Paystack's signature), and closing it would
   // leave subscription records out of date.
   "/api/billing/webhook",
-  // The private way in. These check the list themselves before letting anyone in.
+  // The private way in. Logging in and sending a reset link both check the list
+  // themselves. A new password alone lets nobody in: they still have to log in.
   "/login",
+  "/forgot-password",
+  "/reset-password",
+  "/api/auth/reset-password/request",
+  "/api/auth/reset-password/confirm",
   "/api/auth/login",
   "/api/auth/google",
   "/api/auth/google/callback",

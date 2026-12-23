@@ -3,6 +3,7 @@ import { query } from "@/app/lib/db";
 import { generateToken, hashToken } from "@/app/lib/auth/tokens";
 import { isValidEmail } from "@/app/lib/auth/validation";
 import { sendPasswordResetEmail } from "@/app/lib/email";
+import { mayEnter } from "@/app/lib/privateAccess";
 import { getClientIp } from "@/app/lib/rateLimit";
 import { checkSharedRateLimit } from "@/app/lib/sharedRateLimit";
 
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
   }
 
   // From here on, always respond the same way whether or not the account
-  // exists: this is the email-enumeration-prevention boundary.
+  // exists or is invited: this is the email-enumeration-prevention boundary.
   const normalizedEmail = email.trim().toLowerCase();
 
   try {
@@ -46,7 +47,8 @@ export async function POST(req: NextRequest) {
     ]);
     const user = rows[0];
 
-    if (user) {
+    // Only opening the email proves it is theirs, so the address just has to be on the list.
+    if (user && mayEnter({ email: normalizedEmail, emailVerified: true })) {
       const token = generateToken();
       await query(
         "INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",

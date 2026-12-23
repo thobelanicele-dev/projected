@@ -140,17 +140,17 @@ function LoginForm() {
         {loading ? "Logging in…" : "Log in"}
       </button>
 
-      {/* Both pages are closed on the live site (see proxy.ts). */}
-      {process.env.NODE_ENV === "development" && (
-        <div className="flex items-center justify-between text-sm">
-          <Link href="/forgot-password" className="text-sky-400 hover:text-sky-300">
-            Forgot password?
-          </Link>
+      <div className="flex items-center justify-between text-sm">
+        <Link href="/forgot-password" className="text-sky-400 hover:text-sky-300">
+          Forgot password?
+        </Link>
+        {/* Sign-up is closed on the live site (see proxy.ts). */}
+        {process.env.NODE_ENV === "development" && (
           <Link href="/signup" className="text-sky-400 hover:text-sky-300">
             Create an account
           </Link>
-        </div>
-      )}
+        )}
+      </div>
     </form>
   );
 }

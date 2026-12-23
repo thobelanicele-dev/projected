@@ -45,25 +45,29 @@ describe("closed site", () => {
     state.broken = false;
   });
 
-  it("leaves only the public pages and the login page open", async () => {
+  it("leaves only the public pages and the login pages open", async () => {
     expect(await open(allRoutes("page.tsx"))).toEqual([
       "/",
       "/blog",
       "/blog/logical-trading",
       "/contact",
+      "/forgot-password",
       "/login",
       "/privacy",
+      "/reset-password",
       "/terms",
     ]);
   });
 
-  it("closes every API except logging in and Paystack's own notifications", async () => {
+  it("closes every API except logging in, resetting a password and Paystack's own notifications", async () => {
     const routes = allRoutes("route.ts");
     expect(routes.length).toBeGreaterThan(20);
     expect(await open(routes, "POST")).toEqual([
       "/api/auth/google",
       "/api/auth/google/callback",
       "/api/auth/login",
+      "/api/auth/reset-password/confirm",
+      "/api/auth/reset-password/request",
       "/api/billing/webhook",
     ]);
     expect((await visit("/api/auth/signup", "POST")).status).toBe(503);
