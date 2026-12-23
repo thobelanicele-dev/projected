@@ -34,7 +34,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: '[data-tour="templates"]',
     title: "Start with your own idea",
-    body: "Describe something you've actually noticed; we'll structure it and check it, not hand you one. Stuck? There's a quick example link here too.",
+    body: "Describe something you've actually noticed; we'll structure it and check it, not hand you one. Stuck? Press Templates to see patterns to look for.",
     plannerStep: 0,
     route: "/planner",
   },

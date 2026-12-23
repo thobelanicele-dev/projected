@@ -14,6 +14,8 @@ import {
   DEFAULT_SHARED_INPUTS,
 } from "@/app/lib/riskCalculator";
 import { loadPlannerDraft, savePlannerDraft, clearPlannerDraft } from "@/app/lib/plannerDraft";
+import { PLAN_TEMPLATES, type PlanTemplate } from "@/app/lib/planTemplates";
+import { PlanTemplatePicker } from "@/app/components/PlanTemplatePicker";
 import { useCurrentUserId } from "@/app/components/CurrentUserProvider";
 
 import { POPULAR_PAIRS } from "@/app/lib/pairs";
@@ -49,58 +51,6 @@ export const emptyFields: TradeIdeaFields = {
   takeProfitCondition: "",
   riskPercent: "1",
 };
-
-interface TemplateHints {
-  entryCondition: string;
-  stopLossCondition: string;
-  takeProfitCondition: string;
-}
-
-interface Template {
-  label: string;
-  description: string;
-  // Only the *shape* of an idea: instrument, direction, whether entry waits on
-  // a condition. Deliberately excludes the actual entry/stop/target wording, so
-  // picking a template still leaves the trader to describe what they're seeing
-  // in their own words, rather than submitting our canned reasoning as theirs.
-  fields: Pick<TradeIdeaFields, "pair" | "direction" | "entryMode" | "riskPercent">;
-  // Shown only as greyed-out placeholder text on the relevant fields; never
-  // written into the field's actual value.
-  hints: TemplateHints;
-}
-
-const TEMPLATES: Template[] = [
-  {
-    label: "Simple breakout",
-    description: "Price pushes past a recent high and keeps climbing",
-    fields: { pair: "EUR/USD", direction: "long", entryMode: "condition", riskPercent: "1" },
-    hints: {
-      entryCondition: "What has to happen first? e.g. it breaks above a recent high and looks like it wants to keep climbing",
-      stopLossCondition: "Why there? e.g. just below that same high, in case it's a fake breakout",
-      takeProfitCondition: "Why there? e.g. roughly twice as far as your stop, so a win is worth more than a loss",
-    },
-  },
-  {
-    label: "Bounce off support",
-    description: "Price dips to a level it's bounced off before, then turns back up",
-    fields: { pair: "GBP/USD", direction: "long", entryMode: "condition", riskPercent: "1" },
-    hints: {
-      entryCondition: "What has to happen first? e.g. it drops to a level it has bounced off before, and starts turning back up",
-      stopLossCondition: "Why there? e.g. just below that same level, in case it breaks instead of bouncing",
-      takeProfitCondition: "Why there? e.g. back up near the recent high",
-    },
-  },
-  {
-    label: "Breakdown short",
-    description: "Price falls through a recent low and keeps dropping",
-    fields: { pair: "USD/JPY", direction: "short", entryMode: "condition", riskPercent: "1" },
-    hints: {
-      entryCondition: "What has to happen first? e.g. it breaks below a recent low and keeps falling",
-      stopLossCondition: "Why there? e.g. just above that same low, in case it's a fake breakdown",
-      takeProfitCondition: "Why there? e.g. a round number below where price has struggled to fall past before",
-    },
-  },
-];
 
 function formatEventTime(iso: string): string {
   const eventDate = new Date(iso);
@@ -167,6 +117,12 @@ export function buildIdeaText(f: TradeIdeaFields, context: MarketContext = {}): 
       : "";
 
   return `${notesSentence}${mainSentence}${priceSentence}${rangeSentence}${eventsSentence}`;
+}
+
+/** The chosen template's advice for one part of the price plan. */
+function TemplateGuide({ text }: { text?: string }) {
+  if (!text) return null;
+  return <p className="border-l-2 border-sky-400/60 pl-3 text-sm text-zinc-300">{text}</p>;
 }
 
 export function InfoTip({ text }: { text: string }) {
@@ -301,7 +257,9 @@ export function TradeIdeaForm({
   const [loadingMessageIndex, setLoadingMessageIndex] = useState(0);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [activeHints, setActiveHints] = useState<TemplateHints | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  // Its advice only fits the direction it was written for.
+  const template = PLAN_TEMPLATES.find((t) => t.id === templateId && t.direction === fields.direction);
 
   function goToStep(n: number) {
     const clamped = Math.min(Math.max(n, 0), STEP_COUNT - 1);
@@ -309,21 +267,17 @@ export function TradeIdeaForm({
     setMaxStepVisited((m) => Math.max(m, clamped));
   }
 
-  // Loads a full set of fields (from a template or a past saved plan) and
+  // Loads a full set of fields (from a past saved plan) and
   // unlocks the whole wizard, since everything is already filled in; there's
   // no reason to make the user re-walk steps they don't need to touch.
-  function loadFieldsAndUnlock(
-    newFields: TradeIdeaFields,
-    landingStep = 1,
-    hints: TemplateHints | null = null
-  ) {
+  function loadFieldsAndUnlock(newFields: TradeIdeaFields) {
     setFields(newFields);
     setCustomPair(!POPULAR_PAIRS.some((p) => p.value === newFields.pair));
     setChartImage(null);
     setChartPreviewUrl(null);
     setChartError(null);
-    setActiveHints(hints);
-    setStep(landingStep);
+    setTemplateId(null);
+    setStep(1);
     setMaxStepVisited(STEP_COUNT - 1);
   }
 
@@ -333,7 +287,7 @@ export function TradeIdeaForm({
     setChartImage(null);
     setChartPreviewUrl(null);
     setChartError(null);
-    setActiveHints(null);
+    setTemplateId(null);
     setShowTemplates(false);
     setStep(0);
     setMaxStepVisited(0);
@@ -359,6 +313,7 @@ export function TradeIdeaForm({
       setFields(draft.fields);
       setStep(draft.step);
       setMaxStepVisited(draft.maxStepVisited);
+      setTemplateId(draft.templateId ?? null);
       setCustomPair(!POPULAR_PAIRS.some((p) => p.value === draft.fields.pair));
       setRestoredDraft(true);
     }, 0);
@@ -370,10 +325,10 @@ export function TradeIdeaForm({
   // to avoid risking the whole app's localStorage quota on a multi-MB image.)
   useEffect(() => {
     const timeout = setTimeout(() => {
-      savePlannerDraft({ fields, step, maxStepVisited, hadChartImage: chartImage !== null }, userId);
+      savePlannerDraft({ fields, step, maxStepVisited, templateId, hadChartImage: chartImage !== null }, userId);
     }, 400);
     return () => clearTimeout(timeout);
-  }, [fields, step, maxStepVisited, chartImage, userId]);
+  }, [fields, step, maxStepVisited, templateId, chartImage, userId]);
 
   // The product tour highlights fields that now only exist on their own wizard
   // step, so it dispatches this event to jump the wizard there before it looks
@@ -388,8 +343,8 @@ export function TradeIdeaForm({
   }, []);
 
   // The planner page dispatches this when the user picks a past plan from
-  // "Recently saved" to use as a starting point: the same idea as a template,
-  // just sourced from the user's own history instead of a hardcoded example.
+  // "Recently saved" to use as a starting point: everything
+  // is filled in from their own history.
   useEffect(() => {
     function handleLoadFields(e: Event) {
       const detail = (e as CustomEvent<TradeIdeaFields>).detail;
@@ -433,14 +388,19 @@ export function TradeIdeaForm({
     setFields((prev) => ({ ...prev, [key]: value }));
   }
 
-  function applyTemplate(template: Template) {
-    // Preserve any notes the trader already typed. A template only sets the
-    // shape of an idea and shouldn't silently discard their own words.
-    loadFieldsAndUnlock(
-      { ...emptyFields, notes: fields.notes, ...template.fields },
-      1,
-      template.hints
-    );
+  function applyTemplate(picked: PlanTemplate) {
+    // Keep what the trader already typed or chose. The prices belong to the
+    // shape of the idea, so they start again.
+    setFields({
+      ...emptyFields,
+      notes: fields.notes,
+      pair: fields.pair,
+      riskPercent: fields.riskPercent,
+      direction: picked.direction,
+      entryMode: "condition",
+    });
+    setTemplateId(picked.id);
+    goToStep(1);
   }
 
   useEffect(() => {
@@ -741,54 +701,35 @@ export function TradeIdeaForm({
       </div>
 
       {step === 0 && (
-      <div className="flex flex-col gap-3" data-tour="templates">
+      <div className="flex flex-col gap-6" data-tour="templates">
         <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
           <p className="text-base font-medium text-zinc-200">What&apos;s your trade idea?</p>
           <p className="mt-1 text-sm text-zinc-500">
-            Which pair, which direction, and how much you&apos;re risking. In your own words.
+            What you want to trade, whether you think it will rise or fall, and how much you&apos;re
+            risking. In your own words.
           </p>
           <textarea
             value={fields.notes}
             onChange={(e) => update("notes", e.target.value)}
             aria-label="Describe your trade idea"
-            placeholder="e.g. I want to go long on GBP/USD, risking 1% if it breaks back below 1.2650"
+            placeholder="e.g. I want to buy GBP/USD, and get out if it falls below 1.2650. I'll risk 1% of my account."
             rows={4}
             className={`${inputClass} mt-3 resize-y`}
           />
-          <div className="mt-3 flex items-center gap-3">
-            <span className="text-sm text-zinc-500">or</span>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <span className="text-sm text-zinc-500">Not sure where to start?</span>
             <button
               type="button"
               onClick={() => setShowTemplates((v) => !v)}
-              className="rounded-full border border-zinc-700 px-3 py-1.5 text-sm font-medium text-zinc-300 transition-colors hover:border-zinc-500"
+              aria-expanded={showTemplates}
+              className="rounded-full border border-zinc-700 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:border-zinc-500"
             >
-              Templates
+              {showTemplates ? "Hide templates" : "Templates"}
             </button>
           </div>
         </div>
 
-        {showTemplates && (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4">
-            <p className="text-sm text-zinc-500">
-              These only set the shape of an idea: instrument, direction, whether entry waits on a
-              condition. You&apos;ll still describe what you&apos;re actually seeing yourself on the
-              next few steps.
-            </p>
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-              {TEMPLATES.map((t) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  onClick={() => applyTemplate(t)}
-                  className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-left text-sm transition-colors hover:border-zinc-600"
-                >
-                  <span className="block font-medium text-zinc-100">{t.label}</span>
-                  <span className="mt-0.5 block text-zinc-500">{t.description}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {showTemplates && <PlanTemplatePicker onPick={applyTemplate} />}
       </div>
       )}
 
@@ -899,7 +840,7 @@ export function TradeIdeaForm({
                 : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
             }`}
           >
-            Long
+            Buy (long)
           </button>
           <button
             type="button"
@@ -910,7 +851,7 @@ export function TradeIdeaForm({
                 : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700"
             }`}
           >
-            Short
+            Sell (short)
           </button>
         </div>
       </Field>
@@ -924,6 +865,13 @@ export function TradeIdeaForm({
           <InfoTip text="Entry is where your trade opens, stop loss is your exact exit point if it goes wrong, and take profit is where you'd bank a win. A stop loss especially matters: without one, a bad trade has no limit on what it can cost you. Drag the markers below, or just type prices in the boxes underneath." />
         </div>
 
+        {template && (
+          <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+            <p className="text-sm font-medium text-zinc-200">Your pattern: {template.title}</p>
+            <p className="mt-1 text-sm text-zinc-400">{template.description}</p>
+          </div>
+        )}
+
         <PricePlanLadder
           pair={fields.pair}
           entryMode={fields.entryMode}
@@ -936,6 +884,7 @@ export function TradeIdeaForm({
 
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium text-zinc-300">Entry</span>
+          <TemplateGuide text={template?.guide.entry} />
           <div className="flex gap-3">
             <button
               type="button"
@@ -973,10 +922,7 @@ export function TradeIdeaForm({
                 type="text"
                 value={fields.entryCondition}
                 onChange={(e) => update("entryCondition", e.target.value)}
-                placeholder={
-                  activeHints?.entryCondition ??
-                  "What has to happen first? e.g. it breaks above the London high"
-                }
+                placeholder="What has to happen first?"
                 className={inputClass}
               />
             </div>
@@ -985,6 +931,7 @@ export function TradeIdeaForm({
 
         <div className="flex flex-col gap-2" data-tour="stop-loss">
           <span className="text-sm font-medium text-red-400">Stop loss</span>
+          <TemplateGuide text={template?.guide.stopLoss} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               type="text"
@@ -997,7 +944,7 @@ export function TradeIdeaForm({
               type="text"
               value={fields.stopLossCondition}
               onChange={(e) => update("stopLossCondition", e.target.value)}
-              placeholder={activeHints?.stopLossCondition ?? "Why there? e.g. below the recent swing low"}
+              placeholder="Why there?"
               className={inputClass}
             />
           </div>
@@ -1011,6 +958,7 @@ export function TradeIdeaForm({
 
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium text-emerald-400">Take profit</span>
+          <TemplateGuide text={template?.guide.takeProfit} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <input
               type="text"
@@ -1023,7 +971,7 @@ export function TradeIdeaForm({
               type="text"
               value={fields.takeProfitCondition}
               onChange={(e) => update("takeProfitCondition", e.target.value)}
-              placeholder={activeHints?.takeProfitCondition ?? "Why there? e.g. the Asian range high"}
+              placeholder="Why there?"
               className={inputClass}
             />
           </div>

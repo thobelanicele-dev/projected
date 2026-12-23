@@ -9,6 +9,8 @@ export interface PlannerDraft {
   fields: TradeIdeaFields;
   step: number;
   maxStepVisited: number;
+  /** Absent on drafts saved before templates were remembered. */
+  templateId?: string | null;
   hadChartImage: boolean;
   savedAt: number;
   version: number;
