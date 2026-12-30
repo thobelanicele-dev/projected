@@ -4,7 +4,9 @@ import { NextRequest } from "next/server";
 import { DEFAULT_RULES } from "@/app/lib/guard/rules";
 import { GUARD_TABLES_SQL } from "@/app/lib/guard/schema";
 import { getOrCreateAccount, processTrade, saveRules } from "@/app/lib/guard/service";
-import { USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
+import { AI_OFF_COLUMN_SQL, USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
+import { RATE_LIMITS_TABLE_SQL } from "@/app/lib/rateLimitSchema";
+import { aiDailyTotal, DEFAULT_AI_DAILY_TOTAL, MAX_AI_FAILURES_PER_DAY, MAX_PLAN_TOKENS, MAX_STRATEGY_TOKENS } from "@/app/lib/aiLimits";
 import { PLAN_LIMITS, usageDay } from "@/app/lib/planLimits";
 
 // Runs the real route handlers with the real usage SQL on a real Postgres
@@ -22,32 +24,39 @@ const state = vi.hoisted(() => ({
   },
   aiShouldFail: false,
   aiCalls: 0,
+  lastMaxTokens: undefined as number | undefined,
+  brokenTable: null as string | null,
   ipCounter: 0,
 }));
 
 vi.mock("@/app/lib/db", () => ({
-  query: async (text: string, params: unknown[] = []) => (await state.db!.query(text, params)).rows,
+  query: async (text: string, params: unknown[] = []) => {
+    if (state.brokenTable && text.includes(state.brokenTable)) throw new Error("database down");
+    return (await state.db!.query(text, params)).rows;
+  },
 }));
 vi.mock("@/app/lib/auth/session", () => ({ getSession: async () => state.session }));
 vi.mock("@ai-sdk/anthropic", () => ({ anthropic: () => "mock-model" }));
 vi.mock("ai", () => ({
-  generateObject: async () => {
+  generateObject: async (options: { maxOutputTokens?: number }) => {
     state.aiCalls += 1;
+    state.lastMaxTokens = options.maxOutputTokens;
     if (state.aiShouldFail) throw new Error("model unavailable");
     return { object: { instrument: "EUR/USD" } };
   },
 }));
 
 import { POST as planPost } from "@/app/api/plan/route";
+import { POST as interpretPost } from "@/app/api/backtest/interpret/route";
 import { DELETE as limitsDelete, GET as limitsGet, POST as limitsPost } from "@/app/api/limits/route";
 import { GET as candlesGet } from "@/app/api/candles/route";
 
 // A fresh "IP" per request keeps the per-IP rate limiter out of the way.
-function req(url: string, init?: { method?: string; body?: unknown }) {
+function req(url: string, init?: { method?: string; body?: unknown; ip?: string }) {
   state.ipCounter += 1;
   return new NextRequest(`http://localhost${url}`, {
     method: init?.method ?? "GET",
-    headers: { "x-forwarded-for": `10.0.0.${state.ipCounter}`, "content-type": "application/json" },
+    headers: { "x-forwarded-for": init?.ip ?? `10.0.0.${state.ipCounter}`, "content-type": "application/json" },
     body: init?.body ? JSON.stringify(init.body) : undefined,
   });
 }
@@ -70,12 +79,16 @@ beforeAll(async () => {
   state.db = new PGlite();
   await state.db.exec(`CREATE TABLE users (id UUID PRIMARY KEY);`);
   await state.db.exec(USAGE_TABLE_SQL);
+  await state.db.exec(AI_OFF_COLUMN_SQL);
+  await state.db.exec(RATE_LIMITS_TABLE_SQL);
   await state.db.exec(GUARD_TABLES_SQL);
   await state.db.query("INSERT INTO users (id) VALUES ($1)", [USER]);
 });
 
 beforeEach(async () => {
-  await state.db!.exec("DELETE FROM usage_counts");
+  await state.db!.exec("DELETE FROM usage_counts; DELETE FROM rate_limits; UPDATE users SET ai_off = FALSE;");
+  state.brokenTable = null;
+  vi.unstubAllEnvs();
   state.aiShouldFail = false;
   state.aiCalls = 0;
   state.session = null;
@@ -124,6 +137,18 @@ describe("POST /api/plan", () => {
 
     await state.db!.exec("DELETE FROM guard_cooldowns");
     expect((await planPost(plan())).status).toBe(200);
+  });
+
+  it("accepts a chart picture but not a web address or another file type", async () => {
+    asUser(null, null);
+    const send = (image: unknown) =>
+      planPost(req("/api/plan", { method: "POST", body: { idea: "buy EUR/USD", image } }));
+    for (const data of ["https://example.com/huge.png", "http://127.0.0.1/x", "data:image/png;base64,aGk=", ""]) {
+      expect((await send({ data, mediaType: "image/png" })).status).toBe(400);
+    }
+    expect((await send({ data: "aGk=", mediaType: "image/svg+xml" })).status).toBe(400);
+    expect(state.aiCalls).toBe(0);
+    expect((await send({ data: "aGk=", mediaType: "image/png" })).status).toBe(200);
   });
 
   it("gives a plan back when the AI call fails, so a failure doesn't cost the person one", async () => {
@@ -310,3 +335,123 @@ function currentPeriod() {
   const now = new Date();
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+
+describe.each([
+  {
+    name: "/api/plan",
+    metric: "aiPlans",
+    perIp: 10,
+    maxTokens: MAX_PLAN_TOKENS,
+    send: (ip?: string) => planPost(req("/api/plan", { method: "POST", body: { idea: "buy EUR/USD" }, ip })),
+  },
+  {
+    name: "/api/backtest/interpret",
+    metric: "strategyReads",
+    perIp: 20,
+    maxTokens: MAX_STRATEGY_TOKENS,
+    send: (ip?: string) =>
+      interpretPost(req("/api/backtest/interpret", { method: "POST", body: { description: "buy breakouts" }, ip })),
+  },
+])("AI cost protection on $name", ({ metric, perIp, maxTokens, send }) => {
+  beforeEach(() => {
+    asUser("premium", "active");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("limits how long an answer can be", async () => {
+    expect((await send()).status).toBe(200);
+    expect(state.lastMaxTokens).toBe(maxTokens);
+  });
+
+  it("stops at once for everyone when AI_OFF is true", async () => {
+    vi.stubEnv("AI_OFF", "true");
+    const res = await send();
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("ai_paused");
+    expect(state.aiCalls).toBe(0);
+    expect(await usedCount(metric)).toBe(0);
+  });
+
+  it("stops for one person when their account is switched off", async () => {
+    await state.db!.query("UPDATE users SET ai_off = TRUE WHERE id = $1", [USER]);
+    const res = await send();
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("ai_off");
+    expect(state.aiCalls).toBe(0);
+  });
+
+  it("limits one address, using counts every server shares", async () => {
+    for (let i = 0; i < perIp; i++) expect((await send("9.9.9.9")).status).toBe(200);
+    expect((await send("9.9.9.9")).status).toBe(429);
+    expect((await send("8.8.8.8")).status).toBe(200);
+    const rows = await state.db!.query("SELECT 1 FROM rate_limits WHERE key LIKE '%9.9.9.9'");
+    expect(rows.rows).toHaveLength(1);
+  });
+
+  it("stops at the site-wide daily total and gives the person's allowance back", async () => {
+    vi.stubEnv("AI_DAILY_TOTAL", "2");
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(200);
+    const res = await send();
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe("ai_daily_total");
+    expect(state.aiCalls).toBe(2);
+    expect(await usedCount(metric)).toBe(2);
+  });
+
+  it("holds the daily total when many requests arrive at once", async () => {
+    vi.stubEnv("AI_DAILY_TOTAL", "3");
+    const results = await Promise.all(Array.from({ length: 8 }, () => send()));
+    expect(results.filter((r) => r.status === 200)).toHaveLength(3);
+    expect(state.aiCalls).toBe(3);
+  });
+
+  it("stops someone after too many failures, without charging their allowance", async () => {
+    state.aiShouldFail = true;
+    for (let i = 0; i < MAX_AI_FAILURES_PER_DAY; i++) expect((await send()).status).toBe(500);
+    const res = await send();
+    expect(res.status).toBe(429);
+    expect((await res.json()).code).toBe("too_many_failures");
+    expect(state.aiCalls).toBe(MAX_AI_FAILURES_PER_DAY);
+    expect(await usedCount(metric)).toBe(0);
+  });
+
+  it("refuses rather than guesses when the daily total can't be checked", async () => {
+    state.brokenTable = "rate_limits";
+    expect((await send()).status).toBe(503);
+    expect(state.aiCalls).toBe(0);
+    expect(await usedCount(metric)).toBe(0);
+  });
+});
+
+describe("AI strategy readings", () => {
+  it("stops each plan at its monthly limit without calling the AI", async () => {
+    for (const tier of ["free", "basic", "premium"] as const) {
+      await state.db!.exec("DELETE FROM usage_counts");
+      state.aiCalls = 0;
+      asUser(tier === "free" ? null : tier, tier === "free" ? null : "active");
+      await state.db!.query("INSERT INTO usage_counts VALUES ($1, 'strategyReads', $2, $3)", [
+        USER,
+        currentPeriod(),
+        PLAN_LIMITS[tier].strategyReads - 1,
+      ]);
+      const send = () =>
+        interpretPost(req("/api/backtest/interpret", { method: "POST", body: { description: "buy breakouts" } }));
+      expect((await send()).status).toBe(200);
+      const refused = await send();
+      expect(refused.status).toBe(403);
+      expect((await refused.json()).code).toBe("limit_reached");
+      expect(state.aiCalls).toBe(1);
+    }
+  });
+});
+
+describe("AI_DAILY_TOTAL", () => {
+  it("falls back to the default when it's missing or mistyped", () => {
+    for (const bad of [undefined, "", "  ", "lots", "-1", "1.5"]) {
+      expect(aiDailyTotal(bad)).toBe(DEFAULT_AI_DAILY_TOTAL);
+    }
+    expect(aiDailyTotal("250")).toBe(250);
+    expect(aiDailyTotal("0")).toBe(0);
+  });
+});

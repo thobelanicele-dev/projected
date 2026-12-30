@@ -39,3 +39,10 @@ export const READ_USAGE_SQL = `
 export const PRUNE_OLDER_SQL = `
   DELETE FROM usage_counts WHERE user_id = $1 AND metric = $2 AND period < $3
 `;
+
+// The off switch for one person's AI. Tick it in the database to turn AI off
+// for them straight away. It's on the account, not a list of emails, so
+// changing their email address doesn't get around it.
+export const AI_OFF_COLUMN_SQL = `
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS ai_off BOOLEAN NOT NULL DEFAULT FALSE;
+`;

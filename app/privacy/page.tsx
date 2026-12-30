@@ -31,8 +31,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong className="text-zinc-200">IP address:</strong> used briefly to apply rate limits
-          (e.g. login attempts, AI plan requests) so no single user can overload the service. This is
-          held in memory only and not stored long-term.
+          (e.g. login attempts, AI plan requests) so no single user can overload the service. It
+          is kept for a short time in our database, and old records are cleared automatically.
         </p>
         <p>
           <strong className="text-zinc-200">Payment information:</strong> if you subscribe to a paid

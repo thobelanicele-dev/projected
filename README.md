@@ -39,6 +39,18 @@ How the guard fits together:
 
 Stricter rules start at once. Looser ones wait for the next trading day. The guard can't stop trades at a broker, and nothing in the app should say it does.
 
+## Keeping AI costs under control
+
+Both AI routes (`/api/plan` and `/api/backtest/interpret`) go through `app/lib/aiLimits.ts` before calling the AI.
+
+- **Per person:** monthly limits are in `app/lib/planLimits.ts`. After 10 failed AI requests in a day, that person has to wait until the next day.
+- **Everyone together:** 100 AI requests a day. Set `AI_DAILY_TOTAL` to change it.
+- **Turn AI off for one person:** set `ai_off` to true on their row in the `users` table. It works straight away.
+- **Turn AI off for everyone:** set `AI_OFF=true`, then redeploy.
+- **Answer length:** every answer has a maximum length.
+
+Days start at midnight UTC. Also keep a monthly spending limit set in the Anthropic Console, as the last line of defence.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

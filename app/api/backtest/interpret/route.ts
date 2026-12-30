@@ -3,7 +3,9 @@ import { generateObject } from "ai";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/app/lib/auth/session";
-import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
+import { checkAiAccess, MAX_STRATEGY_TOKENS, recordAiFailure, spendFromDailyTotal } from "@/app/lib/aiLimits";
+import { effectiveTier, limitReachedMessage, PLAN_LIMITS } from "@/app/lib/planLimits";
+import { consumeUsage, refundUsage } from "@/app/lib/planUsage";
 
 const RATE_LIMIT = 20;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
@@ -95,15 +97,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const rateLimit = checkRateLimit(
-    `interpret:${getClientIp(req)}`,
-    RATE_LIMIT,
-    RATE_LIMIT_WINDOW_MS
-  );
-  if (!rateLimit.allowed) {
+  try {
+    const refused = await checkAiAccess(req, session.id, {
+      name: "interpret",
+      limit: RATE_LIMIT,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (refused) return refused;
+  } catch (error) {
+    console.error("AI access check failed", error);
     return NextResponse.json(
-      { error: "Too many interpret requests. Please wait a bit before trying again." },
-      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+      { error: "Something went wrong on our end. Please try again in a moment." },
+      { status: 503 }
     );
   }
 
@@ -114,9 +119,33 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const tier = effectiveTier(session);
+  const limit = PLAN_LIMITS[tier].strategyReads;
+  let used = false;
+  try {
+    used = (await consumeUsage(session.id, "strategyReads", limit)).allowed;
+    if (!used) {
+      const error = `${limitReachedMessage("strategyReads", tier, limit)} You can still pick a template instead.`;
+      return NextResponse.json({ error, code: "limit_reached" }, { status: 403 });
+    }
+    const refused = await spendFromDailyTotal();
+    if (refused) {
+      await refundUsage(session.id, "strategyReads");
+      return refused;
+    }
+  } catch (error) {
+    console.error("Usage check failed", error);
+    if (used) await refundUsage(session.id, "strategyReads");
+    return NextResponse.json(
+      { error: "Something went wrong on our end. Please try again in a moment." },
+      { status: 503 }
+    );
+  }
+
   try {
     const { object } = await generateObject({
       model: anthropic("claude-sonnet-5"),
+      maxOutputTokens: MAX_STRATEGY_TOKENS,
       schema: responseSchema,
       system: SYSTEM_PROMPT,
       prompt: description,
@@ -125,6 +154,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(object);
   } catch (error) {
     console.error("Strategy interpretation failed", error);
+    await refundUsage(session.id, "strategyReads");
+    await recordAiFailure(session.id);
     return NextResponse.json(
       { error: "Failed to interpret strategy. Please try again or use a template instead." },
       { status: 500 }

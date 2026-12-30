@@ -11,6 +11,8 @@ export interface PlanLimits {
   aiPlansPerDay: number | null;
   /** Backtest runs per calendar month. null = unlimited. */
   backtestRuns: number | null;
+  /** Times per calendar month the AI can turn a written strategy into backtest settings. */
+  strategyReads: number;
   /** Journal entries kept in the browser. */
   journalEntries: number;
   /** How many days of price history the backtester can load. */
@@ -24,14 +26,14 @@ export interface PlanLimits {
 export const JOURNAL_STORAGE_CAP = 300;
 
 export const PLAN_LIMITS: Record<PlanTier, PlanLimits> = {
-  free: { aiPlans: 5, aiPlansPerDay: null, backtestRuns: 3, journalEntries: 20, backtestDays: 90 },
+  free: { aiPlans: 5, aiPlansPerDay: null, backtestRuns: 3, strategyReads: 10, journalEntries: 20, backtestDays: 90 },
   // Sized so someone trading every day runs out in about the third week of
   // the month, which is when Premium's "unlimited" starts to matter. The daily
   // cap spreads the month's plans out and is one more thing Premium removes.
-  basic: { aiPlans: 30, aiPlansPerDay: 3, backtestRuns: 10, journalEntries: 100, backtestDays: 365 },
+  basic: { aiPlans: 30, aiPlansPerDay: 3, backtestRuns: 10, strategyReads: 60, journalEntries: 100, backtestDays: 365 },
   // Even Premium has a journal ceiling rather than "unlimited": see
   // JOURNAL_STORAGE_CAP above.
-  premium: { aiPlans: null, aiPlansPerDay: null, backtestRuns: null, journalEntries: JOURNAL_STORAGE_CAP, backtestDays: 730 },
+  premium: { aiPlans: null, aiPlansPerDay: null, backtestRuns: null, strategyReads: 300, journalEntries: JOURNAL_STORAGE_CAP, backtestDays: 730 },
 };
 
 export const PLAN_NAMES: Record<PlanTier, string> = {
@@ -40,7 +42,7 @@ export const PLAN_NAMES: Record<PlanTier, string> = {
   premium: "Premium",
 };
 
-export type UsageMetric = "aiPlans" | "backtestRuns";
+export type UsageMetric = "aiPlans" | "backtestRuns" | "strategyReads";
 
 export interface SubscriptionFields {
   plan: string | null;
@@ -151,6 +153,7 @@ export function limitTableRows(): [string, string, string, string][] {
 const METRIC_NOUN: Record<UsageMetric, string> = {
   aiPlans: "AI trade plans",
   backtestRuns: "backtest runs",
+  strategyReads: "AI strategy readings",
 };
 
 /** What we tell someone who has hit a monthly cap. */

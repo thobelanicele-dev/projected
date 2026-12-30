@@ -8,12 +8,13 @@ import { getActiveCooldown } from "@/app/lib/guard/service";
 import { getSession } from "@/app/lib/auth/session";
 import { consumeAiPlan, refundAiPlan } from "@/app/lib/planUsage";
 import { dailyLimitReachedMessage, effectiveTier, limitReachedMessage, PLAN_LIMITS } from "@/app/lib/planLimits";
-import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
+import { checkAiAccess, MAX_PLAN_TOKENS, recordAiFailure, spendFromDailyTotal } from "@/app/lib/aiLimits";
 
 const RATE_LIMIT = 10;
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_IDEA_LENGTH = 4000;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 const tradePlanSchema = z.object({
   instrument: z
@@ -187,21 +188,33 @@ export async function POST(req: NextRequest) {
   let chartImage: { data: string; mediaType: string } | null = null;
   if (image !== undefined && image !== null) {
     const { data, mediaType } = (image ?? {}) as { data?: unknown; mediaType?: unknown };
-    if (typeof data !== "string" || typeof mediaType !== "string" || !mediaType.startsWith("image/")) {
+    if (typeof data !== "string" || typeof mediaType !== "string" || !IMAGE_TYPES.has(mediaType)) {
       return NextResponse.json({ error: "Invalid chart image." }, { status: 400 });
     }
     const approxBytes = (data.length * 3) / 4;
     if (approxBytes > MAX_IMAGE_BYTES) {
       return NextResponse.json({ error: "Chart image must be 5MB or smaller." }, { status: 400 });
     }
+    // Only the picture itself. The AI package treats a web address here as
+    // something to fetch, which would skip the size check above.
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+      return NextResponse.json({ error: "Invalid chart image." }, { status: 400 });
+    }
     chartImage = { data, mediaType };
   }
 
-  const rateLimit = checkRateLimit(`plan:${getClientIp(req)}`, RATE_LIMIT, RATE_LIMIT_WINDOW_MS);
-  if (!rateLimit.allowed) {
+  try {
+    const refused = await checkAiAccess(req, session.id, {
+      name: "plan",
+      limit: RATE_LIMIT,
+      windowMs: RATE_LIMIT_WINDOW_MS,
+    });
+    if (refused) return refused;
+  } catch (error) {
+    console.error("AI access check failed", error);
     return NextResponse.json(
-      { error: "Too many trade plan requests. Please wait a bit before trying again." },
-      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+      { error: "Something went wrong on our end. Please try again in a moment." },
+      { status: 503 }
     );
   }
 
@@ -245,8 +258,24 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const refused = await spendFromDailyTotal();
+    if (refused) {
+      await refundAiPlan(session.id);
+      return refused;
+    }
+  } catch (error) {
+    console.error("AI daily total check failed", error);
+    await refundAiPlan(session.id);
+    return NextResponse.json(
+      { error: "Something went wrong on our end. Please try again in a moment." },
+      { status: 503 }
+    );
+  }
+
+  try {
     const { object } = await generateObject({
       model: anthropic("claude-sonnet-5"),
+      maxOutputTokens: MAX_PLAN_TOKENS,
       schema: tradePlanSchema,
       system: SYSTEM_PROMPT,
       prompt: chartImage
@@ -265,8 +294,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ plan: object });
   } catch (error) {
     console.error("Trade plan generation failed", error);
-    // The person got nothing for it, so don't charge them an AI plan.
+    // The person got nothing for it, so don't charge them an AI plan. We may
+    // still have paid for it, so failures are counted separately.
     await refundAiPlan(session.id);
+    await recordAiFailure(session.id);
     return NextResponse.json(
       { error: "Failed to generate trade plan. Please try again." },
       { status: 500 }

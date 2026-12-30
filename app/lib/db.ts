@@ -1,8 +1,9 @@
 import { Pool, type QueryResultRow } from "pg";
 import { hashToken } from "@/app/lib/auth/tokens";
-import { USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
+import { AI_OFF_COLUMN_SQL, USAGE_TABLE_SQL } from "@/app/lib/usageSchema";
 import { RATE_LIMITS_TABLE_SQL } from "@/app/lib/rateLimitSchema";
 import { GUARD_TABLES_SQL } from "@/app/lib/guard/schema";
+import { LOCK_TABLES_SQL } from "@/app/lib/tableLocks";
 import { isLocalDatabase } from "@/app/lib/localDatabase";
 import { PAYMENT_REFERENCES_TABLE_SQL } from "@/app/lib/billingSchema";
 
@@ -129,6 +130,8 @@ async function migrate(): Promise<void> {
 
     ${USAGE_TABLE_SQL}
 
+    ${AI_OFF_COLUMN_SQL}
+
     ${RATE_LIMITS_TABLE_SQL}
 
     ${PAYMENT_REFERENCES_TABLE_SQL}
@@ -138,6 +141,8 @@ async function migrate(): Promise<void> {
     -- Set while an email change still needs approval from the current address
     -- (accounts with no password). Cleared when the old address approves.
     ALTER TABLE email_change_tokens ADD COLUMN IF NOT EXISTS approval_token_hash TEXT;
+
+    ${LOCK_TABLES_SQL}
   `);
 
   // One-time backfill: sessions used to store the raw session token directly

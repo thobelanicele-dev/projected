@@ -37,9 +37,9 @@ export async function refundUsage(userId: string, metric: UsageMetric): Promise<
 
 export async function getUsage(userId: string): Promise<Record<UsageMetric, number>> {
   const rows = await query<{ metric: string; count: number }>(READ_USAGE_SQL, [userId, usagePeriod()]);
-  const usage: Record<UsageMetric, number> = { aiPlans: 0, backtestRuns: 0 };
+  const usage: Record<UsageMetric, number> = { aiPlans: 0, backtestRuns: 0, strategyReads: 0 };
   for (const row of rows) {
-    if (row.metric === "aiPlans" || row.metric === "backtestRuns") usage[row.metric] = row.count;
+    if (row.metric in usage) usage[row.metric as UsageMetric] = row.count;
   }
   return usage;
 }
