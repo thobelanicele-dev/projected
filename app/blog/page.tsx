@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ThemeToggle } from "@/app/components/ThemeToggle";
 import { posts, formatPostDate } from "@/app/blog/posts";
 
 export const metadata: Metadata = {
@@ -17,12 +16,9 @@ export default function BlogIndexPage() {
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_1px_rgba(52,211,153,0.7)]" />
             FxInsites
           </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-300">
-              Back to home
-            </Link>
-            <ThemeToggle />
-          </div>
+          <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-300">
+            Back to home
+          </Link>
         </div>
       </header>
 

@@ -21,6 +21,11 @@ export function Reveal({
     const el = ref.current;
     if (!el) return;
 
+    // Normally 15% of the block has to be on screen. A block taller than the
+    // screen only needs to fill 15% of the screen: on a phone held sideways,
+    // 15% of a very tall block never fits, so it would stay hidden for good.
+    const threshold = 0.15 * Math.min(1, window.innerHeight / Math.max(el.offsetHeight, 1));
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -28,7 +33,7 @@ export function Reveal({
           observer.disconnect();
         }
       },
-      { threshold: 0.15 }
+      { threshold }
     );
     observer.observe(el);
     return () => observer.disconnect();

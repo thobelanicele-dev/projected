@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ThemeToggle } from "@/app/components/ThemeToggle";
 import { Reveal } from "@/app/components/Reveal";
 import { HowItWorksSteps } from "@/app/components/HowItWorksSteps";
 import { PairsTicker } from "@/app/components/PairsTicker";
@@ -75,7 +74,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-black text-zinc-50 [font-family:'Helvetica_Neue',Helvetica,Arial,sans-serif]">
       {/* Nav */}
       <header className="sticky top-0 z-50 border-b border-zinc-900 bg-black/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto grid h-16 w-full max-w-6xl grid-cols-[1fr_auto_1fr] items-center px-6">
           <span className="flex items-center gap-2 text-base font-medium tracking-tight text-zinc-100">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_1px_rgba(52,211,153,0.7)]" />
             FxInsites
@@ -85,14 +84,11 @@ export default function LandingPage() {
             <a href="#features" className="hover:text-zinc-200">Tools</a>
             <a href="#demo" className="hover:text-zinc-200">Demo</a>
           </nav>
-          <div className="flex items-center gap-4 sm:gap-5">
-            <ThemeToggle />
-          </div>
         </div>
       </header>
 
       {/* Hero */}
-      <section className="relative overflow-hidden px-6 pb-20 pt-20 text-center">
+      <section className="hero-grid relative overflow-hidden px-6 pb-20 pt-20 text-center sm:pb-28 sm:pt-32">
         <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
           <div className="blob absolute left-1/2 top-[-160px] h-[460px] w-[460px] -translate-x-1/2 rounded-full bg-emerald-500/20 blur-[110px]" />
           <div
@@ -101,7 +97,16 @@ export default function LandingPage() {
           />
         </div>
 
-        <div className="mx-auto w-full max-w-4xl">
+        <div className="relative z-10 mx-auto w-full max-w-4xl">
+          {/* Four green beams that pulse in turn behind the headline (see globals.css). */}
+          <div aria-hidden className="hero-beams">
+            <span className="hero-core" />
+            <span className="hero-beam hero-beam-up" />
+            <span className="hero-beam hero-beam-right" />
+            <span className="hero-beam hero-beam-down" />
+            <span className="hero-beam hero-beam-left" />
+          </div>
+          <span aria-hidden className="hero-line-down" />
           <TextReveal
             as="h1"
             text={["Trade with a plan,", "not a guess."]}

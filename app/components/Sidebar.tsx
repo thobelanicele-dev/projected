@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ThemeToggle } from "@/app/components/ThemeToggle";
 import { NAV_ITEMS, HomeIcon, GlobeIcon } from "@/app/components/appNav";
 
 // Mobile and desktop each remember their own open/closed preference, rather
@@ -192,10 +191,6 @@ export function Sidebar() {
           >
             <GlobeIcon />
           </Link>
-          <div className="flex items-center justify-between">
-            <span className="px-2.5 text-xs text-zinc-500">Appearance</span>
-            <ThemeToggle />
-          </div>
         </div>
       </aside>
     </>
